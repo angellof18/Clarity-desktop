@@ -17,6 +17,9 @@
 # =============================================================================
 set -euo pipefail
 
+# su without "-" keeps a PATH that lacks /usr/sbin (runuser, ldconfig, ...)
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ------------------------------ Configuration --------------------------------
