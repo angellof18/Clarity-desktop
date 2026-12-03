@@ -147,7 +147,11 @@ verify_asset() { # FILE
 verify_upstream() { # TARBALL URL
   local tarball="$1" url="$2" sumfile expected actual
   sumfile="$tarball.sha256"
-  download "$url.sha256" "$sumfile"
+  if ! wget -q --tries=3 -O "$sumfile" "$url.sha256"; then
+    warn "No .sha256 published for $(basename "$tarball"); skipping upstream checksum"
+    rm -f "$sumfile"
+    return 0
+  fi
   expected="$(grep -o -E '[0-9a-fA-F]{64}' "$sumfile" | head -n1 | tr 'A-F' 'a-f')"
   [ -n "$expected" ] || die "Could not read the checksum from $(basename "$sumfile")"
   actual="$(sha256sum "$tarball" | awk '{print $1}')"
