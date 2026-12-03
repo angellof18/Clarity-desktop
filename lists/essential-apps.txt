@@ -1,7 +1,15 @@
 # One package per line. Lines starting with # and blank lines are ignored.
 # Essential applications
+terminology
 lightdm
 lightdm-gtk-greeter-settings
 firefox-esr
 synaptic
 fastfetch
+engrampa
+unrar
+7zip 
+zathura
+gamemode
+zram-tools
+flatpak
