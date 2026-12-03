@@ -1,179 +1,342 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Instalacion de Enlightenment (EFL + E + apps) sobre Debian 13 minimal
-#  Uso (como root):   su -c "./instalar-clarity.sh [usuario]"
-#                 o:  sudo ./instalar-clarity.sh [usuario]
-#  El usuario es para quien se compila y se configuran las carpetas (xdg).
-#  Si no se indica, se usa el primer usuario normal del sistema.
+#  Clarity Desktop installer
+#
+#  Turns a minimal Debian 13 (amd64) into an Enlightenment desktop with the
+#  Clarity theme: EFL and Enlightenment (compiled from source), EFL apps,
+#  Clarity themes, desktop profiles, wallpapers, GTK theme and icons.
+#
+#  Usage (run from the cloned repository, as root):
+#      su -c "./install-clarity.sh [options]"
+#      sudo ./install-clarity.sh [options]
+#
+#  Options:
+#      -u, --user NAME       User to build for and set up (default: first normal user)
+#          --skip-checksums  Do not verify SHA256SUMS of the release assets (not recommended)
+#      -h, --help            Show this help
 # =============================================================================
 set -euo pipefail
 
-# ----------------------------- Configuracion ---------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ------------------------------ Configuration --------------------------------
 EFL_VER="1.29.0"
 E_VER="0.28.0"
 EFL_URL="https://download.enlightenment.org/rel/libs/efl/efl-${EFL_VER}.tar.xz"
 E_URL="https://download.enlightenment.org/rel/apps/enlightenment/enlightenment-${E_VER}.tar.xz"
-APPS_REPO="https://github.com/angellof18/enlightenment-apps.git"
+
+THEME_TAG="v4.0"
+THEME_BASE="https://github.com/angellof18/Clarity-theme/releases/download/${THEME_TAG}"
+DESKTOP_TAG="v1.0"
+DESKTOP_BASE="https://github.com/angellof18/Clarity-desktop/releases/download/${DESKTOP_TAG}"
+
+THEME_FILES=(
+  Clarity-Dark.edj  Clarity-Dark-Float.edj
+  Clarity-Black.edj Clarity-Black-Float.edj
+  Clarity-Light.edj Clarity-Light-Float.edj
+)
+BUNDLE_FILES=(efl-apps.tar.xz icons.tar.xz themes.tar.xz)
+
+PREFIX="/usr"
 BUILD_DIR="/var/tmp/clarity-build"
-LOG="/var/log/instalar-clarity.log"
+DL_DIR="$BUILD_DIR/downloads"
+STATE_DIR="/var/lib/clarity-desktop"
+LOG="/var/log/clarity-desktop-install.log"
 
-# --------------------------- Paquetes (Debian 13) ----------------------------
-PKGS_BASE=(git wget ca-certificates xdg-user-dirs)
+ELM_THEMES_DIR="$PREFIX/share/elementary/themes"
+E_CONFIG_DIR="$PREFIX/share/enlightenment/data/config"
+WALLPAPERS_DIR="$PREFIX/share/backgrounds/clarity"
+DOC_DIR="$PREFIX/share/doc/clarity-desktop"
 
-PKGS_EFL=(
-  build-essential meson ninja-build pkg-config cmake
-  libssl-dev libsystemd-dev systemd-dev libjpeg-dev libglib2.0-dev
-  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev liblua5.2-dev
-  libfreetype-dev libfontconfig-dev libfribidi-dev libavahi-client-dev
-  libharfbuzz-dev libibus-1.0-dev libx11-dev libxext-dev libxrender-dev
-  libgl1-mesa-dev libopenjp2-7-dev libwebp-dev libgif-dev libtiff-dev
-  libpoppler-dev libpoppler-cpp-dev libspectre-dev libraw-dev librsvg2-dev
-  libudev-dev libmount-dev libdbus-1-dev libpulse-dev libsndfile1-dev
-  libxcursor-dev libxcomposite-dev libxinerama-dev libxrandr-dev libxtst-dev
-  libxss-dev libxdamage-dev doxygen libscim-dev libunwind-dev libheif-dev
-  libluajit-5.1-dev libinput-dev check libpam0g-dev libexif-dev
-  libpipewire-0.3-dev libxkbcommon-x11-dev
-)
-
-PKGS_E=(
-  xwayland bluez rfkill network-manager bc pipewire pipewire-audio
-  wireplumber acpid packagekit udisks2 libasound2-dev
-)
-
-PKGS_ESENCIALES=(lightdm lightdm-gtk-greeter-settings firefox-esr synaptic fastfetch)
-
-# ------------------------------- Utilidades ----------------------------------
+# --------------------------------- Helpers -----------------------------------
 msg()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-aviso(){ printf '\033[1;33m[aviso]\033[0m %s\n' "$*" >&2; }
-fallo(){ printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
+warn() { printf '\033[1;33m[warning]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# 1. Debe ejecutarse como root
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+
+TARGET_USER=""
+SKIP_CHECKSUMS=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -u|--user)         [ $# -ge 2 ] || die "Option $1 needs a value"; TARGET_USER="$2"; shift 2 ;;
+    --skip-checksums)  SKIP_CHECKSUMS=1; shift ;;
+    -h|--help)         usage; exit 0 ;;
+    *)                 die "Unknown option: $1 (use --help)" ;;
+  esac
+done
+
+# 1. Must run as root
 if [ "$(id -u)" -ne 0 ]; then
-  fallo "Ejecuta como root:  su -c '$0'   o   sudo '$0'"
+  die "Run as root:  su -c '$0'   or   sudo '$0'"
 fi
 
-# Registro de todo lo que sale por pantalla
+# Log everything
 mkdir -p "$(dirname "$LOG")"
 exec > >(tee -a "$LOG") 2>&1
-echo "Registro en $LOG  ($(date))"
+echo "Log: $LOG  ($(date))"
+trap 'echo "[error] Failed at line $LINENO (command: $BASH_COMMAND). See $LOG" >&2' ERR
 
 export DEBIAN_FRONTEND=noninteractive
 
-# 2. Comprobaciones del sistema
+# 2. System checks
 . /etc/os-release
-[ "${ID:-}" = "debian" ] && [ "${VERSION_ID:-}" = "13" ] \
-  || aviso "Probado solo en Debian 13; sistema detectado: ${PRETTY_NAME:-desconocido}"
-[ "$(dpkg --print-architecture)" = "amd64" ] \
-  || aviso "Probado solo en amd64 (arquitectura: $(dpkg --print-architecture))"
-wget -q --spider https://download.enlightenment.org/ || fallo "Sin conexion a internet o al sitio de Enlightenment"
-
-# 3. Usuario de destino
-USUARIO="${1:-${SUDO_USER:-}}"
-if [ -z "$USUARIO" ] || [ "$USUARIO" = "root" ]; then
-  USUARIO="$(getent passwd | awk -F: '$3>=1000 && $3<60000 {print $1; exit}')"
+if [ "${ID:-}" != "debian" ] || [ "${VERSION_ID:-}" != "13" ]; then
+  warn "Only tested on Debian 13. Detected: ${PRETTY_NAME:-unknown}"
 fi
-[ -n "$USUARIO" ] && id "$USUARIO" >/dev/null 2>&1 || fallo "No se encontro un usuario normal. Indica uno: $0 usuario"
-HOME_U="$(getent passwd "$USUARIO" | cut -d: -f6)"
-echo "Usuario de destino: $USUARIO ($HOME_U)"
+if [ "$(dpkg --print-architecture)" != "amd64" ]; then
+  warn "Only tested on amd64 (found: $(dpkg --print-architecture))"
+fi
+for d in lists profiles; do
+  [ -d "$SCRIPT_DIR/$d" ] || die "Missing '$d/' next to the script. Run it from the cloned repository."
+done
+wget --version >/dev/null 2>&1 || { apt-get update && apt-get install -y wget ca-certificates; }
+wget -q --spider https://download.enlightenment.org/ || die "Cannot reach download.enlightenment.org"
+wget -q --spider https://github.com/ || die "Cannot reach github.com"
 
-como_usuario() { runuser -u "$USUARIO" -- env HOME="$HOME_U" "$@"; }
+# 3. Target user
+if [ -z "$TARGET_USER" ]; then
+  TARGET_USER="${SUDO_USER:-}"
+fi
+if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ]; then
+  TARGET_USER="$(getent passwd | awk -F: '$3>=1000 && $3<60000 {print $1; exit}')"
+fi
+if [ -z "$TARGET_USER" ] || ! id "$TARGET_USER" >/dev/null 2>&1; then
+  die "No normal user found. Pass one with: $0 --user NAME"
+fi
+TARGET_GROUP="$(id -gn "$TARGET_USER")"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+echo "Target user: $TARGET_USER ($TARGET_HOME)"
 
-# Comprueba que todos los paquetes existan antes de instalar nada
-verificar_paquetes() {
-  local faltan=() p
+as_user() { runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" "$@"; }
+
+read_list() { grep -v -E '^[[:space:]]*(#|$)' "$1"; }
+
+check_packages() {
+  local missing=() p
   for p in "$@"; do
-    apt-cache show "$p" >/dev/null 2>&1 || faltan+=("$p")
+    apt-cache show "$p" >/dev/null 2>&1 || missing+=("$p")
   done
-  if [ "${#faltan[@]}" -gt 0 ]; then
-    fallo "Paquetes no encontrados en los repositorios: ${faltan[*]}"
-  fi
+  [ "${#missing[@]}" -eq 0 ] || die "Packages not found in the repositories: ${missing[*]}"
 }
-instalar() { verificar_paquetes "$@"; apt-get install -y "$@"; }
+apt_install() { check_packages "$@"; apt-get install -y "$@"; }
 
-# ---------------------------------- Pasos -------------------------------------
-msg "Actualizando indices e instalando herramientas base"
+need_build() { [ "$(cat "$STATE_DIR/$1" 2>/dev/null || true)" != "$2" ]; }
+mark_built() { install -d "$STATE_DIR"; echo "$2" > "$STATE_DIR/$1"; }
+
+download() { # URL DEST
+  wget -q --show-progress --tries=3 -O "$2" "$1" || die "Download failed: $1"
+}
+
+# Verify a release asset against SHA256SUMS (kept in this repository)
+verify_asset() { # FILE
+  local file="$1" name expected actual
+  name="$(basename "$file")"
+  if [ "$SKIP_CHECKSUMS" -eq 1 ]; then
+    warn "Skipping checksum verification for $name"
+    return 0
+  fi
+  [ -f "$SCRIPT_DIR/SHA256SUMS" ] || die "SHA256SUMS not found in the repository (or use --skip-checksums)"
+  expected="$(awk -v n="$name" '$2==n || $2=="*" n {print $1; exit}' "$SCRIPT_DIR/SHA256SUMS")"
+  [ -n "$expected" ] || die "No checksum for $name in SHA256SUMS"
+  actual="$(sha256sum "$file" | awk '{print $1}')"
+  [ "$expected" = "$actual" ] || die "Checksum mismatch for $name (expected $expected, got $actual)"
+}
+
+# Verify an Enlightenment tarball with the .sha256 file published next to it
+verify_upstream() { # TARBALL URL
+  local tarball="$1" url="$2" sumfile expected actual
+  sumfile="$tarball.sha256"
+  download "$url.sha256" "$sumfile"
+  expected="$(grep -o -E '[0-9a-fA-F]{64}' "$sumfile" | head -n1 | tr 'A-F' 'a-f')"
+  [ -n "$expected" ] || die "Could not read the checksum from $(basename "$sumfile")"
+  actual="$(sha256sum "$tarball" | awk '{print $1}')"
+  [ "$expected" = "$actual" ] || die "Checksum mismatch for $(basename "$tarball")"
+  echo "OK: $(basename "$tarball")"
+}
+
+# Extract a themes/icons bundle into DEST; loose files (CREDITS.md, ...) go to the doc folder
+install_bundle() { # NAME (themes|icons) DEST
+  local name="$1" dest="$2" tmp src item
+  tmp="$(mktemp -d "$BUILD_DIR/bundle.XXXXXX")"
+  tar -xf "$DL_DIR/$name.tar.xz" -C "$tmp" --no-same-owner
+  chmod -R u=rwX,go=rX "$tmp"
+  src="$tmp"
+  if [ "$(find "$tmp" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$tmp/$name" ]; then
+    src="$tmp/$name"
+  fi
+  install -d "$dest" "$DOC_DIR/$name"
+  for item in "$src"/*; do
+    [ -e "$item" ] || continue
+    if [ -d "$item" ]; then
+      rm -rf "${dest:?}/$(basename "$item")"
+      cp -a --no-preserve=ownership "$item" "$dest/"
+      if [ "$name" = "icons" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -f "$dest/$(basename "$item")" || true
+      fi
+    else
+      install -m644 "$item" "$DOC_DIR/$name/"
+    fi
+  done
+  rm -rf "$tmp"
+}
+
+# ---------------------------------- Steps ------------------------------------
+msg "Installing base tools"
 apt-get update
-instalar "${PKGS_BASE[@]}"
+apt_install $(read_list "$SCRIPT_DIR/lists/base.txt")
 
-msg "Instalando dependencias de EFL"
-instalar "${PKGS_EFL[@]}"
+install -d "$BUILD_DIR" "$DL_DIR"
+chmod 755 "$BUILD_DIR" "$DL_DIR"
+chown "$TARGET_USER:$TARGET_GROUP" "$BUILD_DIR"
 
-mkdir -p "$BUILD_DIR"
-chown "$USUARIO":"$(id -gn "$USUARIO")" "$BUILD_DIR"
+msg "Downloading and verifying release assets"
+for f in "${THEME_FILES[@]}"; do
+  download "$THEME_BASE/$f" "$DL_DIR/$f"
+  verify_asset "$DL_DIR/$f"
+done
+for f in "${BUNDLE_FILES[@]}"; do
+  download "$DESKTOP_BASE/$f" "$DL_DIR/$f"
+  verify_asset "$DL_DIR/$f"
+done
 
 # --- EFL ---
-msg "Compilando EFL $EFL_VER"
-if [ "$(pkg-config --modversion efl 2>/dev/null || true)" = "$EFL_VER" ]; then
-  echo "EFL $EFL_VER ya esta instalado, se omite."
-else
-  como_usuario bash -c "cd '$BUILD_DIR' && rm -rf efl-$EFL_VER \
-    && wget -q --show-progress -O efl.tar.xz '$EFL_URL' \
+msg "EFL $EFL_VER"
+if need_build efl "$EFL_VER"; then
+  apt_install $(read_list "$SCRIPT_DIR/lists/efl-build-deps.txt")
+  download "$EFL_URL" "$BUILD_DIR/efl.tar.xz"
+  verify_upstream "$BUILD_DIR/efl.tar.xz" "$EFL_URL"
+  as_user bash -c "cd '$BUILD_DIR' && rm -rf efl-$EFL_VER \
     && tar xf efl.tar.xz && cd efl-$EFL_VER \
-    && meson setup --prefix=/usr --buildtype=release -Ddrm=true -Dwl=true build \
+    && meson setup --prefix=$PREFIX --buildtype=release -Ddrm=true -Dwl=true build \
     && ninja -C build"
   ninja -C "$BUILD_DIR/efl-$EFL_VER/build" install
   ldconfig
+  mark_built efl "$EFL_VER"
+else
+  echo "EFL $EFL_VER is already installed, skipping."
 fi
 
 # --- Enlightenment ---
-msg "Instalando dependencias de Enlightenment"
-instalar "${PKGS_E[@]}"
+msg "Enlightenment $E_VER"
+apt_install $(read_list "$SCRIPT_DIR/lists/enlightenment-deps.txt")
+E_SRC="$BUILD_DIR/enlightenment-$E_VER"
+if need_build enlightenment "$E_VER"; then
+  download "$E_URL" "$BUILD_DIR/e.tar.xz"
+  verify_upstream "$BUILD_DIR/e.tar.xz" "$E_URL"
+  as_user bash -c "cd '$BUILD_DIR' && rm -rf enlightenment-$E_VER \
+    && tar xf e.tar.xz && cd enlightenment-$E_VER \
+    && meson setup --prefix=$PREFIX --buildtype=release -Dwl=true build \
+    && ninja -C build"
+  ninja -C "$E_SRC/build" install
+  ldconfig
 
-msg "Compilando Enlightenment $E_VER"
-como_usuario bash -c "cd '$BUILD_DIR' && rm -rf enlightenment-$E_VER \
-  && wget -q --show-progress -O e.tar.xz '$E_URL' \
-  && tar xf e.tar.xz && cd enlightenment-$E_VER \
-  && meson setup --prefix=/usr --buildtype=release -Dwl=true build \
-  && ninja -C build"
-ninja -C "$BUILD_DIR/enlightenment-$E_VER/build" install
-ldconfig
-
-msg "Instalando archivos de sesion para LightDM"
-SESDIR="$BUILD_DIR/enlightenment-$E_VER/build/data/session"
-SES_X="$SESDIR/x/enlightenment.desktop"
-[ -s "$SES_X" ] || fallo "El archivo de sesion generado esta vacio o no existe: $SES_X"
-install -Dm644 "$SES_X" /usr/share/xsessions/enlightenment.desktop
-# Sesion Wayland: archivo propio de Enlightenment (session/wl/)
-SES_W="$SESDIR/wl/enlightenment-wayland.desktop"
-if [ -s "$SES_W" ]; then
-  install -Dm644 "$SES_W" /usr/share/wayland-sessions/enlightenment-wayland.desktop
+  msg "Installing session files for LightDM"
+  SES_X="$E_SRC/build/data/session/x/enlightenment.desktop"
+  SES_W="$E_SRC/build/data/session/wl/enlightenment-wayland.desktop"
+  [ -s "$SES_X" ] || die "The generated X11 session file is missing or empty: $SES_X"
+  install -Dm644 "$SES_X" "$PREFIX/share/xsessions/enlightenment.desktop"
+  if [ -s "$SES_W" ]; then
+    install -Dm644 "$SES_W" "$PREFIX/share/wayland-sessions/enlightenment-wayland.desktop"
+  else
+    warn "Wayland session file missing or empty, skipping: $SES_W"
+  fi
+  mark_built enlightenment "$E_VER"
 else
-  aviso "El archivo de sesion Wayland no existe o esta vacio: $SES_W (se omite)"
+  echo "Enlightenment $E_VER is already installed, skipping."
 fi
 
-# --- Aplicaciones EFL (.deb) ---
-msg "Instalando aplicaciones EFL"
-rm -rf "$BUILD_DIR/apps"
-git clone --depth 1 "$APPS_REPO" "$BUILD_DIR/apps"
-apt-get install -y "$BUILD_DIR"/apps/*.deb
-apt-get -f install -y
+# --- Clarity themes (Enlightenment / Elementary) ---
+msg "Installing Clarity themes"
+for f in "${THEME_FILES[@]}"; do
+  install -Dm644 "$DL_DIR/$f" "$ELM_THEMES_DIR/$f"
+done
 
-# --- Aplicaciones esenciales ---
-msg "Instalando aplicaciones esenciales"
-instalar "${PKGS_ESENCIALES[@]}"
+# --- Desktop profiles ---
+msg "Installing desktop profiles"
+for d in "$SCRIPT_DIR"/profiles/*/; do
+  [ -d "$d" ] || continue
+  name="$(basename "$d")"
+  install -d -m755 "$E_CONFIG_DIR/$name"
+  find "$d" -maxdepth 1 -type f -name '*.cfg' -exec install -m644 -t "$E_CONFIG_DIR/$name" {} +
+  echo "Profile installed: $name"
+done
+if [ -f "$SCRIPT_DIR/profiles/profile.cfg" ]; then
+  install -m644 "$SCRIPT_DIR/profiles/profile.cfg" "$E_CONFIG_DIR/profile.cfg"
+  echo "Default profile set (profile.cfg)"
+fi
 
-# --- Carpetas del usuario ---
-msg "Creando carpetas de usuario"
-como_usuario xdg-user-dirs-update || aviso "No se pudo ejecutar xdg-user-dirs-update"
+# --- Wallpapers ---
+if [ -d "$SCRIPT_DIR/wallpapers" ]; then
+  msg "Installing wallpapers"
+  install -d "$WALLPAPERS_DIR"
+  cp -a --no-preserve=ownership "$SCRIPT_DIR/wallpapers/." "$WALLPAPERS_DIR/"
+  chmod -R u=rwX,go=rX "$WALLPAPERS_DIR"
+fi
 
-# --- NetworkManager: dejar que gestione las interfaces ---
-msg "Configurando NetworkManager"
+# --- GTK themes and icons ---
+msg "Installing GTK themes and icons"
+install_bundle themes "$PREFIX/share/themes"
+install_bundle icons  "$PREFIX/share/icons"
+
+# --- EFL apps (.deb) ---
+msg "Installing EFL apps"
+# Keep apt from replacing the EFL compiled above with Debian's older packages
+cat > /etc/apt/preferences.d/clarity-no-debian-efl <<'EOF'
+Package: libefl* libelementary* libeina* libeet* libevas* libecore* libedje* libeolian* libeldbus* libefreet* libeeze* libemotion* libethumb* libeio* efl* elementary* enlightenment*
+Pin: release *
+Pin-Priority: -1
+EOF
+APPS_TMP="$(mktemp -d "$BUILD_DIR/apps.XXXXXX")"
+tar -xf "$DL_DIR/efl-apps.tar.xz" -C "$APPS_TMP" --no-same-owner
+chmod -R u=rwX,go=rX "$APPS_TMP"
+mapfile -t DEBS < <(find "$APPS_TMP" -name '*.deb' | sort)
+[ "${#DEBS[@]}" -gt 0 ] || die "No .deb files found in efl-apps.tar.xz"
+apt-get install -y "${DEBS[@]}"
+rm -rf "$APPS_TMP"
+
+# --- Essential applications ---
+msg "Installing essential applications"
+apt_install $(read_list "$SCRIPT_DIR/lists/essential-apps.txt")
+
+# --- Default files for users (/etc/skel and the target user) ---
+if [ -d "$SCRIPT_DIR/etc-skel" ]; then
+  msg "Installing default user files"
+  cp -a --no-preserve=ownership "$SCRIPT_DIR/etc-skel/." /etc/skel/
+  chown -R root:root /etc/skel
+
+  # Existing user: copy only the files they do not have yet
+  while IFS= read -r -d '' src; do
+    rel="${src#"$SCRIPT_DIR"/etc-skel/}"
+    dest="$TARGET_HOME/$rel"
+    if [ ! -e "$dest" ]; then
+      as_user mkdir -p "$(dirname "$dest")"
+      install -m644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$src" "$dest"
+    fi
+  done < <(find "$SCRIPT_DIR/etc-skel" -type f -print0)
+fi
+
+msg "Creating user folders"
+as_user xdg-user-dirs-update || warn "xdg-user-dirs-update failed"
+
+# --- NetworkManager: let it manage the interfaces ---
+msg "Configuring NetworkManager"
 IFACES=/etc/network/interfaces
-if [ -f "$IFACES" ]; then
+if [ -f "$IFACES" ] && [ ! -f "$IFACES.bak-clarity" ]; then
   cp -a "$IFACES" "$IFACES.bak-clarity"
-  # Comenta todo lo que no sea la interfaz 'lo' (NetworkManager ignora las listadas ahi)
+  # Comment out everything except the loopback ('lo'); NetworkManager ignores listed interfaces
   awk '
     /^[[:space:]]*(auto|allow-[a-z-]+|iface)[[:space:]]+/ { split($0,a," "); st = (a[2]=="lo") ? 0 : 1 }
     /^[[:space:]]*source/ { st = 0 }
     { if (st && $0 !~ /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*$/) print "#" $0; else print $0 }
   ' "$IFACES.bak-clarity" > "$IFACES"
-  echo "Copia de seguridad: $IFACES.bak-clarity"
+  echo "Backup saved: $IFACES.bak-clarity"
 fi
 systemctl enable NetworkManager >/dev/null 2>&1 || true
 
-# --- Limpieza ---
-msg "Limpiando archivos de compilacion"
+# --- Cleanup ---
+msg "Cleaning up"
 rm -rf "$BUILD_DIR"
 
-msg "Listo. Reinicia el equipo y elige la sesion 'Enlightenment' en LightDM."
-echo "Registro completo: $LOG"
+msg "Done. Reboot and choose the 'Enlightenment' session in LightDM."
+echo "Full log: $LOG"
