@@ -1,0 +1,20 @@
+[Desktop Entry]
+Icon[es_MX]=calculator
+Hidden=false
+GenericName[es_MX]=Calculadora
+Exec=equate
+Icon=calculator
+Type=Application
+NoDisplay=false
+Version=1.0
+StartupNotify=false
+StartupWMClass=equate
+Comment[es_MX]=Calculadora basada en las EFL.
+Comment=Calculadora basada en las EFL.
+DBusActivatable=false
+Categories=X-ENLIGHTENMENT;Utility;
+Terminal=false
+Name=Equate
+GenericName=Calculadora
+TryExec=equate
+Name[es_MX]=Equate

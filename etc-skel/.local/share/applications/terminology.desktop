@@ -1,0 +1,19 @@
+[Desktop Entry]
+Icon[es_MX]=terminal
+Hidden=false
+GenericName[es_MX]=
+Exec=terminology
+Icon=terminal
+Type=Application
+NoDisplay=false
+Version=1.0
+StartupNotify=false
+StartupWMClass=terminology
+Comment[es_MX]=Emulador de terminal
+Comment=Emulador de terminal
+DBusActivatable=false
+Categories=System;TerminalEmulator;
+Terminal=false
+Name=Terminology
+GenericName=
+Name[es_MX]=Terminology

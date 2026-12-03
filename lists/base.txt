@@ -1,0 +1,6 @@
+# One package per line. Lines starting with # and blank lines are ignored.
+# Tools needed by the installer itself
+git
+wget
+ca-certificates
+xdg-user-dirs

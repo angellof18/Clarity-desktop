@@ -1,0 +1,19 @@
+[Desktop Entry]
+Icon[es_MX]=elementary
+Hidden=false
+GenericName[es_MX]=
+Exec=elementary_perf
+Icon=elementary
+Type=Application
+NoDisplay=true
+Version=1.0
+StartupNotify=false
+StartupWMClass=
+Comment[es_MX]=Elementary Performance Test Application
+Comment=Elementary Performance Test Application
+DBusActivatable=false
+Categories=Development;Utility;
+Terminal=false
+Name=Elementary Perf
+GenericName=
+Name[es_MX]=Elementary Perf

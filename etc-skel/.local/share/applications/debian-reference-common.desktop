@@ -1,0 +1,19 @@
+[Desktop Entry]
+Icon[es_MX]=debian-reference
+Hidden=false
+GenericName[es_MX]=
+Exec=debian-reference
+Icon=debian-reference
+Type=Application
+NoDisplay=true
+Version=1.0
+StartupNotify=false
+StartupWMClass=
+Comment[es_MX]=Debian Reference Guide
+Comment=Debian Reference Guide
+DBusActivatable=false
+Categories=Utility;
+Terminal=false
+Name=Debian Reference
+GenericName=
+Name[es_MX]=Debian Reference

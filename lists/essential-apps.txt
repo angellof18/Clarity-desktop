@@ -1,0 +1,7 @@
+# One package per line. Lines starting with # and blank lines are ignored.
+# Essential applications
+lightdm
+lightdm-gtk-greeter-settings
+firefox-esr
+synaptic
+fastfetch

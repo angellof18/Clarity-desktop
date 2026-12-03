@@ -1,0 +1,14 @@
+# One package per line. Lines starting with # and blank lines are ignored.
+# Dependencies for Enlightenment and its services
+xwayland
+bluez
+rfkill
+network-manager
+bc
+pipewire
+pipewire-audio
+wireplumber
+acpid
+packagekit
+udisks2
+libasound2-dev
