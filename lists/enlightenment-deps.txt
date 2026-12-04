@@ -15,3 +15,4 @@ libasound2-dev
 ffmpeg
 gstreamer1.0-plugins-base 
 gstreamer1.0-plugins-good
+fonts-roboto
