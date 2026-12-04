@@ -273,6 +273,19 @@ if [ -f "$SCRIPT_DIR/profiles/profile.cfg" ]; then
   echo "Default profile set (profile.cfg)"
 fi
 
+# --- Elementary config per profile (holds the Clarity theme selection) ---
+# Repo layout: elementary-config/<ProfileName>/base.cfg  ->  $PREFIX/share/elementary/config/<ProfileName>/
+if [ -d "$SCRIPT_DIR/elementary-config" ]; then
+  msg "Installing Elementary profile configs"
+  for d in "$SCRIPT_DIR"/elementary-config/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "$d")"
+    install -d -m755 "$PREFIX/share/elementary/config/$name"
+    find "$d" -maxdepth 1 -type f -name '*.cfg' -exec install -m644 -t "$PREFIX/share/elementary/config/$name" {} +
+    echo "Elementary config installed: $name"
+  done
+fi
+
 # --- Wallpapers ---
 if [ -d "$SCRIPT_DIR/wallpapers" ]; then
   msg "Installing wallpapers"
