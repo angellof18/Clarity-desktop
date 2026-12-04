@@ -332,12 +332,22 @@ if [ -d "$SCRIPT_DIR/etc-skel" ]; then
     if [ ! -e "$dest" ]; then
       as_user mkdir -p "$(dirname "$dest")"
       install -m644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$src" "$dest"
+      echo "  copied: ~/$rel"
     fi
   done < <(find "$SCRIPT_DIR/etc-skel" -type f -print0)
+else
+  warn "No etc-skel/ folder next to the script; no default user files were installed"
 fi
 
 msg "Creating user folders"
-as_user xdg-user-dirs-update || warn "xdg-user-dirs-update failed"
+if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+  # Use the system locale so folders get localized names (Descargas, Documentos, ...)
+  [ -r /etc/default/locale ] && . /etc/default/locale || true
+  as_user env LANG="${LANG:-C.UTF-8}" xdg-user-dirs-update --force \
+    || warn "xdg-user-dirs-update failed"
+else
+  warn "xdg-user-dirs is not installed; add it to lists/base.txt or lists/essential-apps.txt"
+fi
 
 # --- NetworkManager: let it manage the interfaces ---
 msg "Configuring NetworkManager"
