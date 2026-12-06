@@ -3,3 +3,4 @@
 wget
 ca-certificates
 xdg-user-dirs
+xz-utils
