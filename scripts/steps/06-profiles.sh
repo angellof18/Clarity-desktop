@@ -21,16 +21,29 @@ step_profiles() {
   # profiles/<ProfileName>/  ->  /usr/share/enlightenment/data/config/<ProfileName>/
   copy_profile_dirs "$REPO_DIR/profiles" "$E_CONFIG_DIR" "Profile"
 
-  # Optional: profile.cfg selects the default profile
-  if [ -f "$REPO_DIR/profiles/profile.cfg" ]; then
-    install -m644 "$REPO_DIR/profiles/profile.cfg" "$E_CONFIG_DIR/profile.cfg"
-    echo "Default profile set (profile.cfg)"
-  fi
-
   # elementary-config/<ProfileName>/  ->  /usr/share/elementary/config/<ProfileName>/
   # (holds the Clarity theme selection of each profile)
   if [ -d "$REPO_DIR/elementary-config" ]; then
     msg "Installing Elementary profile configs"
     copy_profile_dirs "$REPO_DIR/elementary-config" "$ELM_CONFIG_DIR" "Elementary config"
   fi
+}
+
+# IBar: lanzadores anclados por defecto.
+# Enlightenment los guarda por usuario (~/.e/e/applications/bar/default/.order), no en el perfil,
+# y el asistente de primer inicio los regenera desde def-ibar.txt. Aqui se reemplaza esa lista
+# por la de Clarity (wizard/def-ibar.txt). Los usuarios nuevos tambien reciben un .order
+# inicial desde etc-skel (ver 08-user.sh).
+step_ibar_defaults() {
+  local src="$REPO_DIR/wizard/def-ibar.txt" dest
+  [ -f "$src" ] || { warn "No wizard/def-ibar.txt in the repository; IBar defaults not changed"; return 0; }
+
+  msg "Installing IBar defaults"
+  dest="$(find "$PREFIX/lib" -path '*/enlightenment/modules/wizard/def-ibar.txt' 2>/dev/null | head -n1)"
+  if [ -z "$dest" ]; then
+    warn "Wizard def-ibar.txt not found under $PREFIX/lib (is enlightenment installed?)"
+    return 0
+  fi
+  install -m644 "$src" "$dest"
+  echo "IBar defaults installed: $dest"
 }
