@@ -1,0 +1,12 @@
+# Lanzadores que Enlightenment ancla en el IBar la primera vez que se inicia (asistente).
+# Cada linea es un lanzador, sin la extension .desktop. Si hay varias opciones en la
+# misma linea se usa la primera que este instalada. Lo que no exista se omite.
+firefox-esr firefox
+terminology xterm
+enlightenment_filemanager
+ecrire
+entice
+equate
+evisum
+rage
+synaptic
