@@ -51,11 +51,17 @@ $dups"
   check_sessions
 }
 
-# Keep apt from replacing our EFL with Debian's older packages.
-# Written after the install so it cannot get in the way of the local .deb files.
+# Keep apt from replacing our packages with Debian's. Written after the install so it
+# cannot get in the way of the local .deb files.
+# The apps are listed by exact name: a glob such as rage* would also match unrelated
+# Debian packages (ragel).
 pin_efl() {
   cat > /etc/apt/preferences.d/clarity-no-debian-efl <<'EOF'
 Package: libefl* libelementary* libeina* libeet* libevas* libecore* libedje* libeolian* libeldbus* libefreet* libeeze* libemotion* libethumb* libeio* efl* elementary* enlightenment*
+Pin: release *
+Pin-Priority: -1
+
+Package: terminology terminology-data ephoto ecrire evisum rage entice equate
 Pin: release *
 Pin-Priority: -1
 EOF
