@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# 04 - EFL, Enlightenment and EFL apps, installed from the .deb files in efl-apps.tar.xz
+# 04 - EFL, Enlightenment and EFL apps, installed from the .deb files in the bundles listed in DEB_BUNDLES
+#      (efl-core.tar.xz, enlightenment.tar.xz, efl-apps.tar.xz)
 
 step_efl_debs() {
   msg "Installing EFL, Enlightenment and EFL apps"
@@ -9,19 +10,37 @@ step_efl_debs() {
     apt_install $(read_list "$REPO_DIR/lists/enlightenment-deps.txt")
   fi
 
-  local tmp debs=() d pkgs need
+  local tmp bundle dir d need found=() debs=() owners="" pkgs dups
   tmp="$(mktemp -d "$BUILD_DIR/debs.XXXXXX")"
-  tar -xf "$DL_DIR/efl-apps.tar.xz" -C "$tmp" --no-same-owner
-  chmod -R u=rwX,go=rX "$tmp"
 
-  mapfile -t debs < <(find "$tmp" -name '*.deb' | sort)
-  [ "${#debs[@]}" -gt 0 ] || die "No .deb files found in efl-apps.tar.xz"
+  # Extract every bundle into its own folder and collect its .deb files
+  for bundle in "${DEB_BUNDLES[@]}"; do
+    dir="$tmp/${bundle%.tar.xz}"
+    mkdir -p "$dir"
+    tar -xf "$DL_DIR/$bundle" -C "$dir" --no-same-owner
+    chmod -R u=rwX,go=rX "$dir"
 
-  pkgs="$(for d in "${debs[@]}"; do dpkg-deb -f "$d" Package; done)"
-  for need in efl enlightenment; do
-    grep -qx "$need" <<<"$pkgs" || warn "efl-apps.tar.xz has no package named '$need'"
+    mapfile -t found < <(find "$dir" -name '*.deb' | sort)
+    [ "${#found[@]}" -gt 0 ] || die "No .deb files found in $bundle"
+
+    echo "$bundle:"
+    for d in "${found[@]}"; do
+      echo "  $(dpkg-deb -f "$d" Package) $(dpkg-deb -f "$d" Version)"
+      owners+="$(dpkg-deb -f "$d" Package) $bundle"$'\n'
+    done
+    debs+=("${found[@]}")
   done
-  echo "Packages: $(echo "$pkgs" | tr '\n' ' ')"
+
+  # The same package in two bundles (for example an old efl-apps.tar.xz that still has efl)
+  # would make apt install two versions of it: stop with a clear message instead.
+  dups="$(printf '%s' "$owners" | awk '{n[$1]++; b[$1]=b[$1] " " $2} END {for (p in n) if (n[p]>1) print p ":" b[p]}')"
+  [ -z "$dups" ] || die "Package(s) found in more than one bundle:
+$dups"
+
+  pkgs="$(printf '%s' "$owners" | awk '{print $1}')"
+  for need in efl enlightenment; do
+    grep -qx "$need" <<<"$pkgs" || warn "No package named '$need' in the .deb bundles"
+  done
 
   # One apt call so the .deb files resolve their dependencies on each other
   apt-get install -y "${debs[@]}"
