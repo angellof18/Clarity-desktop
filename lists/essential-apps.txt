@@ -12,4 +12,3 @@ zathura
 gamemode
 zram-tools
 flatpak
-terminology
