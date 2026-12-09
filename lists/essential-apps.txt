@@ -12,3 +12,4 @@ zathura
 gamemode
 zram-tools
 flatpak
+gnome-menus
