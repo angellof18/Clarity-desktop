@@ -4,7 +4,8 @@
 #
 #  Turns a minimal Debian 13 (amd64) into an Enlightenment desktop with the
 #  Clarity theme. EFL, Enlightenment and the EFL apps are installed from the
-#  prebuilt .deb packages shipped in efl-apps.tar.xz (release asset).
+#  prebuilt .deb packages shipped in the release assets efl-core.tar.xz,
+#  enlightenment.tar.xz and efl-apps.tar.xz.
 #
 #  This file only wires things together. The work lives in scripts/:
 #      scripts/config.sh   versions, URLs, paths
@@ -40,6 +41,9 @@ Usage: install-clarity.sh [options]
 
 Options:
   -u, --user NAME       User to set up (default: first normal user)
+      --overwrite-user-files
+                        Replace files the user already has from etc-skel/ (launchers, ...);
+                        the old ones are saved as *.clarity-bak
       --skip-checksums  Do not verify SHA256SUMS of the release assets (not recommended)
   -h, --help            Show this help
 EOF
@@ -47,9 +51,11 @@ EOF
 
 TARGET_USER=""
 SKIP_CHECKSUMS=0
+OVERWRITE_USER_FILES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -u|--user)         [ $# -ge 2 ] || die "Option $1 needs a value"; TARGET_USER="$2"; shift 2 ;;
+    --overwrite-user-files) OVERWRITE_USER_FILES=1; shift ;;
     --skip-checksums)  SKIP_CHECKSUMS=1; shift ;;
     -h|--help)         usage; exit 0 ;;
     *)                 die "Unknown option: $1 (use --help)" ;;
@@ -64,7 +70,7 @@ main() {
   step_preflight        # 01  system checks, target user
   step_base             # 02  base tools, work folders
   step_download         # 03  download and verify release assets
-  step_efl_debs         # 04  EFL + Enlightenment + apps (.deb)
+  step_efl_debs         # 04  EFL + Enlightenment + apps (.deb bundles)
   step_themes           # 05  Clarity themes for Enlightenment
   step_gtk_icons        # 05  GTK themes and icons
   step_wallpapers       # 05  wallpapers
