@@ -15,8 +15,15 @@ THEME_FILES=(
   Clarity-Light.edj Clarity-Light-Float.edj
 )
 
-# efl-apps.tar.xz holds the .deb files: efl, enlightenment, ecrire, equate, evisum, ...
-BUNDLE_FILES=(efl-apps.tar.xz icons.tar.xz themes.tar.xz)
+# .deb bundles, split so that changing one app does not mean re-uploading everything.
+# They are installed together in this order (see 04-efl-debs.sh):
+#   efl-core.tar.xz       the EFL libraries (efl*.deb)
+#   enlightenment.tar.xz  the Enlightenment window manager (enlightenment*.deb)
+#   efl-apps.tar.xz       apps: ecrire, terminology, evisum, equate, rage, entice, ...
+DEB_BUNDLES=(efl-core.tar.xz enlightenment.tar.xz efl-apps.tar.xz)
+
+# Everything downloaded from the Clarity-desktop release (the .deb bundles plus the data bundles)
+BUNDLE_FILES=("${DEB_BUNDLES[@]}" icons.tar.xz themes.tar.xz)
 
 # Paths
 PREFIX="/usr"
